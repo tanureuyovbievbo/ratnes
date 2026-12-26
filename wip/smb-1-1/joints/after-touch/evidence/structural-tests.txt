@@ -1,0 +1,30 @@
+OK   F4 valid (positive)                            mode=F c004=False -> PASS (expected PASS)
+OK   K4 valid (positive)                            mode=K c004=False -> PASS (expected PASS)
+OK   F4 delete canon 159 1075 key 4                 mode=F c004=False -> FAIL (expected FAIL)
+OK   F4 canon 159 1075 key 4 mask = FULL            mode=F c004=False -> FAIL (expected FAIL)
+OK   K4 + variant 49156 999999 --c004               mode=K c004=True  -> FAIL (expected FAIL)
+OK   synthetic c004 positive (variant -> pin id 1)  mode=K c004=True  -> PASS (expected PASS)
+OK   synthetic c004 wrong variant id (-> 0)         mode=K c004=True  -> FAIL (expected FAIL)
+ALL PASS
+OK   F4 valid (positive)                            mode=F c004=False -> PASS (expected PASS)
+OK   K4 valid (positive)                            mode=K c004=False -> PASS (expected PASS)
+OK   F4 delete canon 159 1075 key 4                 mode=F c004=False -> FAIL (expected FAIL)
+OK   F4 canon 159 1075 key 4 mask = FULL            mode=F c004=False -> FAIL (expected FAIL)
+OK   K4 + variant 49156 999999 --c004               mode=K c004=True  -> FAIL (expected FAIL)
+OK   synthetic c004 positive (variant -> pin id 1)  mode=K c004=True  -> PASS (expected PASS)
+OK   synthetic c004 wrong variant id (-> 0)         mode=K c004=True  -> FAIL (expected FAIL)
+OK   synthetic c004 wrong pin range (1 2)           mode=K c004=True  -> FAIL (expected FAIL)
+OK   synthetic c004 truncated K5 class (n=3, 1 mask) mode=K c004=True  -> FAIL (expected FAIL)
+OK   synthetic c004 + malformed class lines (no crash) mode=K c004=True  -> PASS (expected PASS)
+OK   reject bad pin 49156 49173 49174               mode=K c004=True  -> FAIL (expected FAIL)
+OK   reject bad pin 49155 49174                     mode=K c004=True  -> FAIL (expected FAIL)
+OK   reject bad pin 49156 49156                     mode=K c004=True  -> FAIL (expected FAIL)
+OK   reject bad pin 49155 49156                     mode=K c004=True  -> FAIL (expected FAIL)
+OK   later complete pin                             mode=K c004=True  -> PASS (expected PASS)
+OK   counterfeit partition                          mode=K c004=True  -> FAIL (expected FAIL)
+OK   triple top                                     mode=F c004=False -> FAIL (expected FAIL)
+OK   empty top                                      mode=F c004=False -> FAIL (expected FAIL)
+ALL PASS
+35 cases; 0 discrepancies: 
+Independent structural checks passed. No proof verdict.
+Mixed mode, page, pure bounce and mixed bounce checks passed

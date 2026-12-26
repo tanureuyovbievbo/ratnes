@@ -1,6 +1,6 @@
 """mkdie.py BASE.cfg LANE-frames.rltj OUT.cfg K|F [key=value ..]: dying (K) or falling (F) from the first step on, WITH the loader still at work, until 0772 = 00. Made from the falling lane's dgen.py (its classes, limit "rise" and price for his height); new: BASE is an outdoor config with the real loader and the limits on the lists (f7, p6), its loader stays as it is, and the start rows are the ways out of the outdoor book (as in sink/sink.py), put together by the loader's place.
 opts: plant=1 the start rows get what the touch writes (009F = FC, 0057 = 00, 001D = 01, 0747 = FF, 0756 = 00 [READ D92C-D963]) where the outdoor book doesn't say it (stand-ins only); dlist=1 the falling lane's own versions of the point routines (for a base without the limit on 0300; with another lane's limit they break it, since his rules name 8F11's own contract); keepcut=1 keeps the base's own assumptions (trials only); laps=1-16 loader pages of the start rows; top=CELL:SET;.. more table lines
-Changes only settings; proves nothing. Private."""
+Experimental settings generator. Proves nothing."""
 import sys
 G_='$WORK/';sys.path[:0]=[G_+'joint',G_+'fall/g']
 import cls,collections
@@ -68,6 +68,10 @@ q=newclass('class 0 0 2 %s %s %d %d %d %d'%(f9+(0xBFAD,0xBFB3,0xBFD7,0xC002)))
 for p in(0xBFAD,0xBFD7): out.append('variant %d %d'%(p,q))
 q=newclass('class 1075 0 3 %s %s %s %d %d'%(H%S('0-F'),H%S('70-7F'),H%(FULL&~S('0-F,70-7F')),0xBFE4,0xC002));out+=['only %d 2049 %s'%(q,X0),'only %d 159 %s'%(q,H%S('4,5'))]
 q=newclass('class 159 0 2 %s %s %d %d'%(H%S('80-FF'),H%S('0-7F'),0xBFE9,0xC002));out.append('only %d 2049 %s'%(q,X0))
+# the cap at C004-C015 compares his speed with the maximum in 0002 and, when the force is
+# 80 or more, forces it down to that maximum; pin that operand per row so the falling speed
+# is limited in every row, including the ways out of the outdoor book (issue #25, item 4)
+q=newclass('class 2 0 1 %s %d %d'%(H%S('4'),0xC004,0xC015));out.append('only %d 2049 %s'%(q,X0));out.append('variant %d %d'%(0xC004,q))
 # where he is: 03D0 (how much of him is outside the picture) needs his page exact
 q=newclass('class 181 1 0 %d %d'%(0xF245,0xF249));out.append('only %d 2049 %s'%(q,X0))
 q=newclass('class 2050 1 0 %d %d'%(0xF23D,0xF26A));out.append('only %d 4 %s'%(q,X0))      # lower and upper edge (Y = 01, 00) stay apart
@@ -109,36 +113,94 @@ for l in out:
 fams=[l.split()[2] for l in out if l.startswith('famdef ')];carried={(int(l.split()[1]),int(l.split()[2])) for l in out if l.startswith('carry ')}
 P=Piece(0,'lane',LANE);B=P.B;G=collections.OrderedDict();n=0;lo,hi=(int(x) for x in opt.get('laps','1-16').split('-'));pages=sum(1<<v for v in range(lo,hi+1))
 PLANT={0x9F:S('FC'),0x57:1,0x1D:2,0x747:S('FF'),0x756:1} if opt.get('plant')=='1' and not FK else {}
+from gates import allowed
+if opt.get('plant') == '1':
+    sys.exit('Synthetic touch values cannot certify incoming rows')
+short = collections.Counter()
+examples = {}
+routes = collections.Counter()
+required = [(159,1075)] + ([(159,1802)] if FK else [])
+
+def gap(key, row, detail):
+    print('GAP', row, key, detail)
+    short[key] += 1
+    examples.setdefault(key, (row, detail))
+
+def starts(V, support):
+    # Partition on page and speed together. A page-02 bounce belongs to play.
+    if FK:
+        modes = V[14] & S('7-A,C')
+        for page, speeds in support.items():
+            if not modes or not 2 <= page <= 127:
+                continue
+            if page == 2 and speeds & S('FC'):
+                routes['continued-play'] += 1
+                speeds &= ~S('FC')
+            if speeds:
+                yield modes, 1 << page, speeds
+    elif V[14] & S('B'):
+        for page, speeds in support.items():
+            if page in (0,1):
+                yield S('B'), 1 << page, speeds
+
+def inspect(row, x, V):
+    for c,m in enumerate(V[:2048]):
+        if 0x140 <= c < 0x200:
+            continue
+        missing = m & ~top.get(c,FULL)
+        if missing or not m:
+            gap('%03X'%c, row, format(missing,'064x') if m else 'empty')
+    for p,q in required:
+        relation = allowed(B,x,V,p,q)
+        for v,mask in relation.items():
+            limit = FULL
+            if q == 1075 and (v == 4 or FK and v == 5):
+                limit = S('0-7F' if v==4 else '0-F')
+            if q == 1802 and v == 5:
+                limit = S('90')
+            if mask & ~limit:
+                gap('%03X/%03X@%02X'%(p,q,v), row, format(mask & ~limit,'064x'))
+
 for i,r,XX,to in P.bonds:
-    for x,t in zip(XX,to):
+    for j,(x,t) in enumerate(zip(XX,to)):
         if t>=2**31 or x.st.flags[2]: continue
-        V=value_sets(B,x)
-        if not V[0x725]&pages or (V[0xB5]&~S('2-7F') if FK else V[0xE]!=1<<0xB or V[0xB5]&~S('0-1')): continue
-        if FK and V[0xE]&~S('7-A,C'): continue
-        for c,m in PLANT.items(): V[c]=m
-        k=(text(V[0x71F]),text(V[0x725]),text(V[0x726]),text(V[0x773]),tuple(sorted((c,v) for c,v in x.caps)));rel={(p,q):B.rel(z) for p,q,z in x.twos if p not in PLANT and q not in PLANT};n+=1
-        if k not in G: G[k]=(list(V),rel)
-        else:
-            U,Q=G[k]
-            for c in range(2048): U[c]|=V[c]
-            for z in list(Q):
-                if z in rel: Q[z]|=rel[z]
-                else: del Q[z]
-print(n,'ways out, not pending,',len(G),'start rows');f=[];short={}
-for k,(key,(U,Q)) in enumerate(G.items()):
-    sums=[c for c,_ in key[4]]
-    for c in range(2048):
+        source=value_sets(B,x)
+        if not source[0x725]&pages: continue
+        support=allowed(B,x,source,0xB5,0x9F)
+        if not support:
+            gap('empty page/speed support',(i,j),'no possible pair')
+        if FK and source[14] & S('7-A,C') and support.get(2,0) & S('FC'):
+            print('PLAY', i, j, 'B5=02 9F=FC')
+        for mode,page,speed in starts(source,support):
+            V=list(source)
+            V[14],V[181],V[159]=mode,page,speed
+            if V[0x725] & ~pages:
+                gap('mixed loader pages',(i,j),text(V[0x725]))
+            V[0x725] &= pages
+            inspect((i,j,page.bit_length()-1),x,V)
+            G[n]=(V,x)
+            n+=1
+print('branches',n,'routes',dict(routes))
+for key,count in sorted(short.items()):
+    print('CUT:',key,count,'branches, first',examples[key])
+if routes['continued-play']:
+    print('Unresolved play handoffs:', routes['continued-play'])
+if short or not n or routes['continued-play']:
+    sys.exit('Blocked before writing: uncovered or absent ingress')
+f=[]
+for k,(U,x) in G.items():
+    sums=[c for c,_ in x.caps]
+    for c,m in enumerate(U[:2048]):
         if 0x140<=c<0x200: continue
-        T=top.get(c,FULL);m=U[c]
-        if m&~T: short.setdefault(c,[0,T])[0]|=m&~T;m&=T
-        if m!=T: f.append('alsofirst %d %d %s'%(k,c,H64(m)))
-    for (p,q),z in Q.items(): f.append('alsopair %d %d %d '%(k,p,q)+' '.join('%d %s'%(v,H64((z>>(256*v))&FULL)) for v in range(256) if (z>>(256*v))&FULL))
-    v9=[v for v in range(256) if U[0x9F]>>v&1];f.append('alsopair %d 159 1075 '%k+' '.join('%d %s'%(v,H64(S('0-7F') if v==4 else S('0-F') if v==5 else FULL)) for v in v9))
-    if FK: f.append('alsopair %d 159 1802 '%k+' '.join('%d %s'%(v,H64(S('90') if v==5 else U[0x70A])) for v in v9))
+        if m!=top.get(c,FULL): f.append('alsofirst %d %d %s'%(k,c,H64(m)))
+    # Preserve each source separately. Use the checker's pair orientation.
+    keys={(p,q) for p,q,_ in x.twos} | set(required)
+    for p,q in sorted(keys):
+        rel=allowed(B,x,U,p,q)
+        if not rel: sys.exit('Empty pair support')
+        f.append('alsopair %d %d %d '%(k,p,q)+' '.join('%d %s'%(v,H64(m)) for v,m in sorted(rel.items())))
     g=[i for i,nm in enumerate(fams) if nm=='rec301' and len(sums)>=1 or nm=='len300' and len(sums)>=2]
     if g: f.append('alsofam %d '%k+' '.join(map(str,g)))
-    print(k,key[:4],'limits',[fams[i] for i in g],'links',len(Q),'carried ones missing',len(carried-set(Q)-{(159,1075),(159,1802)}))
-for c,(m,T) in sorted(short.items()): print('CUT: a way out says %03X {%s}, the table only {%s}'%(c,text(m)[:60],text(T)[:60]))      # values that the table doesn't have: these ways out will not fit
 out+=f+['beginpe 1','alsowait','pleak 24']      # each start row twice: interrupt pending, and not (24 less)
 # ends
 out+=['endat 32855 1 1906 '+X0,'endat 32855 1 181 '+H%S('80')]
